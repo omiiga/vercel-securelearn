@@ -1,0 +1,1 @@
+<?php echo '<p>Simulated shell included: shell.php</p>'; ?>

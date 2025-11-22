@@ -1,0 +1,3 @@
+@echo off
+echo Opening Module Scanner Web Interface...
+start http://localhost/MARU-HTDOCS-SECURELEARN/module_scanner_controller_windows.php

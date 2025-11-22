@@ -1,0 +1,12 @@
+{
+    "hidden_folders": [
+        "CommandExecution"
+    ],
+    "hidden_modules": [
+        "FileInclusion\/info.php"
+    ],
+    "maintenance_folders": [
+        "CommandExecution"
+    ],
+    "maintenance_modules": []
+}

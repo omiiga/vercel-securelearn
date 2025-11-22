@@ -1,0 +1,114 @@
+<?php
+session_start();
+require_once "assets/config.php";
+
+$max_attempts = 5;
+$lockout_time = 300; // 5 minutes
+
+// Server-side captcha verification helper (same logic as ForgotPassword_BE.php)
+function server_verify_captcha($captcha_id, $captcha_answer) {
+    if (!$captcha_id || $captcha_answer === '') {
+        return ['ok' => false, 'msg' => 'Captcha required'];
+    }
+    if (!isset($_SESSION['captchas'][$captcha_id])) {
+        return ['ok' => false, 'msg' => 'Captcha not found. Refresh and try again.'];
+    }
+    $meta = &$_SESSION['captchas'][$captcha_id];
+
+    if (!empty($meta['used'])) {
+        return ['ok' => false, 'msg' => 'Captcha already used. Refresh.'];
+    }
+    if (time() - ($meta['created'] ?? 0) > 10 * 60) { // 10 minute expiry
+        unset($_SESSION['captchas'][$captcha_id]);
+        return ['ok' => false, 'msg' => 'Captcha expired. Refresh.'];
+    }
+    if (!is_numeric($meta['answer']) || intval($meta['answer']) !== intval($captcha_answer)) {
+        $meta['attempts'] = ($meta['attempts'] ?? 0) + 1;
+        if ($meta['attempts'] > 4) {
+            $meta['used'] = true;
+            return ['ok' => false, 'msg' => 'Too many attempts. Captcha reset.'];
+        }
+        return ['ok' => false, 'msg' => 'Wrong answer. Try again.'];
+    }
+
+    // mark used (one-time)
+    $meta['used'] = true;
+    return ['ok' => true];
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $role = trim($_POST['role'] ?? '');
+    $email = trim($_POST['Email'] ?? '');
+    $password = trim($_POST['password'] ?? '');
+    $captcha_id = $_POST['captcha_id'] ?? '';
+    $captcha_answer = trim((string)($_POST['captcha_answer'] ?? ''));
+    $honeypot = trim($_POST['hp_name'] ?? '');
+
+    if (empty($role) || empty($email) || empty($password)) {
+        header("Location: index.php?login_error=" . urlencode("Email, Password and Role are required.") . "&role=$role");
+        exit;
+    }
+
+    // honeypot check
+    if (!empty($honeypot)) {
+        header("Location: index.php?login_error=" . urlencode("Invalid submission.") . "&role=$role");
+        exit;
+    }
+
+    // verify captcha
+    $cv = server_verify_captcha($captcha_id, $captcha_answer);
+    if (!$cv['ok']) {
+        header("Location: index.php?login_error=" . urlencode("Captcha failed: " . $cv['msg']) . "&role=$role");
+        exit;
+    }
+
+    if (!isset($_SESSION['login_attempts'])) $_SESSION['login_attempts'] = [];
+    $attempt_key = $role . ':' . $email;
+    $attempt_data = $_SESSION['login_attempts'][$attempt_key] ?? ['count'=>0,'locked_until'=>0];
+    $now = time();
+
+    if ($attempt_data['locked_until'] > $now) {
+        $remaining = $attempt_data['locked_until'] - $now;
+        header("Location: index.php?login_error=" . urlencode("Too many failed attempts. Try again in $remaining s") . "&role=$role&locked_until=" . $attempt_data['locked_until']);
+        exit;
+    }
+
+    // Fetch user
+    $stmt = mysqli_prepare($conn, "SELECT id, password_hash, role FROM users WHERE email=?");
+    mysqli_stmt_bind_param($stmt, "s", $email);
+    mysqli_stmt_execute($stmt);
+    mysqli_stmt_store_result($stmt);
+    mysqli_stmt_bind_result($stmt, $uid, $password_hash, $db_role);
+    mysqli_stmt_fetch($stmt);
+    mysqli_stmt_close($stmt);
+
+    $errMsg = "Incorrect Email/Password or Role.";
+
+    if ($uid && password_verify($password, $password_hash)) {
+        if ($role !== $db_role) {
+            $attempt_data['count']++;
+            $errMsg = "Incorrect role for this account.";
+        } else {
+            $_SESSION['uid'] = $uid;
+            unset($_SESSION['login_attempts'][$attempt_key]);
+            if ($role === 'student') header("Location: student_panel/index.php");
+            elseif ($role === 'teacher') header("Location: teacher_panel/dashboard.php");
+            elseif ($role === 'admin') header("Location: admin_panel/dashboard.php");
+            exit;
+        }
+    } else {
+        $attempt_data['count']++;
+        $errMsg = "Incorrect Email/Password or Role.";
+    }
+
+    if ($attempt_data['count'] >= $max_attempts) {
+        $attempt_data['locked_until'] = $now + $lockout_time;
+        $attempt_data['count'] = 0;
+    }
+
+    $_SESSION['login_attempts'][$attempt_key] = $attempt_data;
+
+    header("Location: index.php?login_error=" . urlencode($errMsg) . "&role=$role&attempts=" . $attempt_data['count'] . "&locked_until=" . ($attempt_data['locked_until'] ?? 0));
+    exit;
+}
+?>

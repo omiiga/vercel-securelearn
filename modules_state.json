@@ -1,0 +1,10 @@
+{
+    "folders": {
+        "CommandExecution": {
+            "maintenance": false
+        }
+    },
+    "hidden": [
+        "CommandExecution\/CommandExec-4.php"
+    ]
+}

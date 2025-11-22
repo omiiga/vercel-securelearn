@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Teacher Settings Debug</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .debug-section { margin: 20px 0; padding: 15px; border: 1px solid #ccc; background: #f9f9f9; }
+        .success { color: green; }
+        .error { color: red; }
+        .warning { color: orange; }
+        pre { background: #eee; padding: 10px; overflow-x: auto; }
+        table { border-collapse: collapse; width: 100%; }
+        th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+        th { background-color: #f2f2f2; }
+        button { background: #007cba; color: white; border: none; padding: 10px 15px; cursor: pointer; margin: 5px; }
+        button:hover { background: #005a9b; }
+    </style>
+</head>
+<body>
+    <h1>🔍 Teacher Settings Debug Tool</h1>
+    
+    <div class="debug-section">
+        <h2>Step 1: Test API Response</h2>
+        <button onclick="testAPI()">Test fetchProfileDetails.php</button>
+        <div id="api-result"></div>
+    </div>
+    
+    <div class="debug-section">
+        <h2>Step 2: Check HTML Elements</h2>
+        <button onclick="checkElements()">Check Required Elements</button>
+        <div id="element-result"></div>
+    </div>
+    
+    <div class="debug-section">
+        <h2>Step 3: Simulate JavaScript Logic</h2>
+        <button onclick="simulateJS()">Simulate Settings Update</button>
+        <div id="js-result"></div>
+    </div>
+    
+    <div class="debug-section">
+        <h2>Step 4: HTML Elements for Testing</h2>
+        <p>These elements simulate your settings page:</p>
+        <div style="border: 1px solid #ddd; padding: 10px; background: white;">
+            <p><strong>Teacher ID:</strong> <span id="teacher_id">_ _ _ _</span></p>
+            <p><strong>Name:</strong> <span id="userName">_ _ _ _</span></p>
+            <p><strong>Subject:</strong> <span id="userSubject">_ _ _ _</span></p>
+            <p><strong>Assigned Sections:</strong> <span id="userSections">_ _ _ _</span></p>
+            <p><strong>Date of Birth:</strong> <span id="userDOB">_ _ _ _</span></p>
+            <p><strong>Phone:</strong> <span id="userPhone">_ _ _ _</span></p>
+            <p><strong>Gender:</strong> <span id="userGender">_ _ _ _</span></p>
+        </div>
+    </div>
+
+    <script>
+        function testAPI() {
+            const resultDiv = document.getElementById('api-result');
+            resultDiv.innerHTML = '<p>Testing API...</p>';
+            
+            fetch('assets/fetchProfileDetails.php', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: 'message=test'
+            })
+            .then(response => response.text())
+            .then(text => {
+                try {
+                    const data = JSON.parse(text);
+                    let html = '<h3 class="success">✅ API Response Successful</h3>';
+                    html += '<pre>' + JSON.stringify(data, null, 2) + '</pre>';
+                    
+                    if (data.status === 'success' && data.role === 'teacher') {
+                        html += '<h4>🎯 Critical Fields Check:</h4>';
+                        html += '<table>';
+                        html += '<tr><th>Field</th><th>Value</th><th>Status</th></tr>';
+                        
+                        const fields = ['subject', 'sections', 'phone', 'gender', 'teacher_id', 'first_name', 'last_name', 'date_of_birth'];
+                        fields.forEach(field => {
+                            const value = data[field];
+                            const status = (value && value !== '' && value !== 'Not assigned' && value !== 'Not specified') ? '✅ Good' : '❌ Missing/Empty';
+                            html += `<tr><td><strong>${field}</strong></td><td>${value || '[EMPTY]'}</td><td>${status}</td></tr>`;
+                        });
+                        html += '</table>';
+                    } else {
+                        html += `<p class="error">❌ Unexpected response: Status=${data.status}, Role=${data.role}</p>`;
+                    }
+                    
+                    resultDiv.innerHTML = html;
+                } catch (e) {
+                    resultDiv.innerHTML = `<h3 class="error">❌ JSON Parse Error</h3><pre>${text}</pre>`;
+                }
+            })
+            .catch(error => {
+                resultDiv.innerHTML = `<h3 class="error">❌ API Error</h3><p>${error}</p>`;
+            });
+        }
+        
+        function checkElements() {
+            const resultDiv = document.getElementById('element-result');
+            const elements = ['teacher_id', 'userName', 'userSubject', 'userSections', 'userDOB', 'userPhone', 'userGender'];
+            
+            let html = '<h3>HTML Elements Check:</h3><table>';
+            html += '<tr><th>Element ID</th><th>Exists?</th><th>Current Value</th></tr>';
+            
+            elements.forEach(id => {
+                const element = document.getElementById(id);
+                const exists = element ? '✅ Yes' : '❌ No';
+                const value = element ? element.innerHTML : 'N/A';
+                html += `<tr><td><strong>${id}</strong></td><td>${exists}</td><td>${value}</td></tr>`;
+            });
+            
+            html += '</table>';
+            resultDiv.innerHTML = html;
+        }
+        
+        function simulateJS() {
+            const resultDiv = document.getElementById('js-result');
+            resultDiv.innerHTML = '<p>Testing JavaScript logic...</p>';
+            
+            // Test with sample teacher data
+            const sampleData = {
+                status: 'success',
+                role: 'teacher',
+                teacher_id: '22-16-093',
+                first_name: 'Mariam',
+                last_name: 'Quismundo',
+                subject: 'Science, Math',
+                sections: 'A,B,C',
+                phone: '09756510441',
+                gender: 'Female',
+                date_of_birth: '2003-06-10'
+            };
+            
+            // Simulate the JavaScript logic from settings.js
+            if (sampleData['status'] === "success") {
+                if(sampleData['role'] === 'teacher'){
+                    document.getElementById("userName").innerHTML = sampleData['first_name'] + " " + sampleData['last_name'];
+                    document.getElementById("userDOB").innerHTML = sampleData['date_of_birth'] || 'Not set';
+                    document.getElementById("teacher_id").innerHTML = sampleData['teacher_id'];
+                    
+                    if(document.getElementById("userSubject")) {
+                        document.getElementById("userSubject").innerHTML = sampleData['subject'] || 'Not assigned';
+                    }
+                    if(document.getElementById("userSections")) {
+                        document.getElementById("userSections").innerHTML = sampleData['sections'] || 'Not assigned';
+                    }
+                    
+                    document.getElementById("userPhone").innerHTML = sampleData['phone'] || 'Not provided';
+                    document.getElementById("userGender").innerHTML = sampleData['gender'] || 'Not specified';
+                    
+                    resultDiv.innerHTML = '<h3 class="success">✅ JavaScript Logic Test Complete</h3><p>Check the elements above to see if they updated correctly.</p>';
+                } else {
+                    resultDiv.innerHTML = '<h3 class="error">❌ Role is not teacher</h3>';
+                }
+            } else {
+                resultDiv.innerHTML = '<h3 class="error">❌ Status is not success</h3>';
+            }
+        }
+    </script>
+</body>
+</html>

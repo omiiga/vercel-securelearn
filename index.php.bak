@@ -1,0 +1,645 @@
+<?php
+// index.php (drop-in replacement)
+// Single-file CAPTCHA endpoints + page
+session_start();
+
+/**
+ * Endpoints:
+ *  - GET  index.php?action=captcha&target=login|forgot  -> JSON { id, question }
+ *  - POST index.php?action=verify                       -> JSON { success, message }
+ *
+ * Page content below. This file intentionally keeps all UI and structure you provided,
+ * but fixes JS/CSS issues and adds the captcha seamlessly.
+ */
+
+// Utility: create captcha and store in session
+function create_captcha() {
+    $a = rand(1, 9);
+    $b = rand(1, 9);
+    $ops = ['+','*'];
+    $op = $ops[array_rand($ops)];
+    $answer = ($op === '+') ? ($a + $b) : ($a * $b);
+    $id = bin2hex(random_bytes(8));
+    if (!isset($_SESSION['captchas']) || !is_array($_SESSION['captchas'])) $_SESSION['captchas'] = [];
+    $_SESSION['captchas'][$id] = [
+        'answer' => $answer,
+        'created' => time(),
+        'used' => false,
+        'attempts' => 0
+    ];
+    return ['id' => $id, 'question' => "{$a} {$op} {$b} = ?"];
+}
+
+// AJAX endpoints
+if (isset($_GET['action']) && $_GET['action'] === 'captcha') {
+    header('Content-Type: application/json; charset=utf-8');
+    $cap = create_captcha();
+    echo json_encode($cap);
+    exit;
+}
+
+if (isset($_GET['action']) && $_GET['action'] === 'verify') {
+    header('Content-Type: application/json; charset=utf-8');
+    $input = json_decode(file_get_contents('php://input'), true);
+    if (!$input) {
+        echo json_encode(['success' => false, 'message' => 'Bad request']);
+        exit;
+    }
+    $captcha_id = $input['captcha_id'] ?? '';
+    $captcha_answer = trim((string)($input['captcha_answer'] ?? ''));
+
+    if (!$captcha_id || $captcha_answer === '') {
+        echo json_encode(['success' => false, 'message' => 'Please answer the captcha.']);
+        exit;
+    }
+
+    if (!isset($_SESSION['captchas'][$captcha_id])) {
+        echo json_encode(['success' => false, 'message' => 'Captcha not found. Refresh and try again.']);
+        exit;
+    }
+    $meta = &$_SESSION['captchas'][$captcha_id];
+
+    if (!empty($meta['used'])) {
+        echo json_encode(['success' => false, 'message' => 'Captcha already used. Refresh.']);
+        exit;
+    }
+
+    if (time() - ($meta['created'] ?? 0) > 10 * 60) { // 10 minutes expiry
+        unset($_SESSION['captchas'][$captcha_id]);
+        echo json_encode(['success' => false, 'message' => 'Captcha expired. Refresh.']);
+        exit;
+    }
+
+    if (!is_numeric($meta['answer']) || intval($meta['answer']) !== intval($captcha_answer)) {
+        $meta['attempts'] = ($meta['attempts'] ?? 0) + 1;
+        if ($meta['attempts'] > 4) {
+            $meta['used'] = true;
+            echo json_encode(['success' => false, 'message' => 'Too many attempts. Captcha reset.']);
+        } else {
+            echo json_encode(['success' => false, 'message' => 'Wrong answer. Try again.']);
+        }
+        exit;
+    }
+
+    // correct
+    $meta['used'] = true;
+    echo json_encode(['success' => true]);
+    exit;
+}
+
+// Normal page load: create initial captchas (fast render fallback)
+$login_captcha = create_captcha();
+$forgot_captcha = create_captcha();
+
+include('shared/_header.php');
+?>
+<main>
+  <div class="big-wrapper light">
+    <img src="./images/shape.png" alt="" class="shape" />
+
+    <?php include('shared/_navbar.php'); ?>
+
+    <!-- Hero Section -->
+    <div class="container my-5">
+      <div class="row g-4 align-items-center">
+        <!-- Text Block -->
+        <div class="col-12 col-md-6 d-flex justify-content-center">
+          <div class="text-center text-md-start">
+            <div class="big-title mb-3">
+              <h1 class="fw-bold display-5">Future is here,</h1>
+              <h1 class="fw-bold display-5">Start Exploring now.</h1>
+            </div>
+            <p class="text-muted lead mb-4">
+              Learn how to do ethical hacking and how to prevent them, and enhance Cybersecurity awareness effectively!
+            </p>
+            <div class="cta">
+              <!-- Trigger Role Selection Modal -->
+              <button class="btn btn-primary btn-lg px-4" data-bs-toggle="modal" data-bs-target="#loginRoleModal">
+                Get started
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Image Block -->
+        <div class="col-12 col-md-6">
+          <img src="./images/children.jpg" alt="Person Image" class="img-fluid rounded shadow-sm" />
+        </div>
+      </div>
+    </div>
+
+    <!-- Feature Cards -->
+    <?php include('shared/feature-cards.php'); ?>
+
+    <!-- Divider -->
+    <div class="container my-4">
+      <hr>
+    </div>
+
+    <!-- Carousel -->
+    <div class="container my-4 carousel-box">
+      <div id="carouselExample" class="carousel slide">
+        <div class="carousel-inner rounded shadow-sm">
+          <div class="carousel-item active">
+            <img src="images/learning.png" class="d-block w-100" alt="Slide 1">
+          </div>
+        </div>
+        <button class="carousel-control-prev" type="button" data-bs-target="#carouselExample" data-bs-slide="prev">
+          <span class="carousel-control-prev-icon"></span>
+          <span class="visually-hidden">Previous</span>
+        </button>
+        <button class="carousel-control-next" type="button" data-bs-target="#carouselExample" data-bs-slide="next">
+          <span class="carousel-control-next-icon"></span>
+          <span class="visually-hidden">Next</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</main>
+<div class="modal fade modal-theme light" id="loginRoleModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg rounded-4">
+            <div class="modal-header border-0">
+                <h5 class="modal-title fw-bold">Are you a.....?</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <div class="row g-3 text-center">
+                    <div class="col-4">
+                        <div class="role-card role-student d-flex flex-column justify-content-center align-items-center" data-role="student">
+                            <img src="images/student.png" alt="Student" class="img-fluid mb-2" style="max-height:60px; max-width:60px">
+                            <h6 class="fw-bold">Student</h6>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="role-card role-teacher d-flex flex-column justify-content-center align-items-center" data-role="teacher">
+                            <img src="images/teacher.png" alt="Teacher" class="img-fluid mb-2" style="max-height:60px; max-width:60px">
+                            <h6 class="fw-bold">Teacher</h6>
+                        </div>
+                    </div>
+                    <div class="col-4">
+                        <div class="role-card role-admin d-flex flex-column justify-content-center align-items-center" data-role="admin">
+                            <img src="images/admin.png" alt="Admin" class="img-fluid mb-2" style="max-height:60px; max-width:60px">
+                            <h6 class="fw-bold">Staff / Admin</h6>
+                        </div>
+                    </div>
+                </div>
+                <div class="text-center mt-3">
+                    <a href="#" class="text-decoration-underline text-muted small" data-bs-toggle="modal" data-bs-target="#forgotPasswordModal">
+                        Lost / Forgot password?
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<hr>
+
+<div class="modal fade modal-theme light" id="loginModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg rounded-4 p-4">
+            <div class="modal-header border-0">
+                <h5 class="modal-title fw-bold">Login as <span id="selectedRoleLabel">User</span></h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="roleLoginForm" method="POST" action="login.php" novalidate>
+                    <input type="hidden" name="role" id="roleField" value="">
+                    <input type="text" name="hp_name" id="hp_name" style="display:none" autocomplete="off">
+
+                    <div class="mb-3">
+                        <label for="loginUsername" class="form-label">Email</label>
+                        <input type="email" name="Email" id="loginUsername" class="form-control shadow-sm" placeholder="Enter your email" required autocomplete="off">
+                    </div>
+                    
+                    <div class="mb-3 position-relative">
+                        <label for="loginPassword" class="form-label">Password</label>
+                        <div class="input-group">
+                            <input type="password" name="password" id="loginPassword" class="form-control shadow-sm" placeholder="Enter your password" required autocomplete="new-password">
+                            <button class="btn btn-outline-secondary" type="button" id="togglePasswordVisibility">
+                                <i class="bi bi-eye-slash" id="togglePasswordIcon"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label">Prove you're human</label>
+                        <div class="d-flex gap-2 align-items-center">
+                            <div id="loginCaptchaQuestion" class="captcha-question"><?= htmlspecialchars($login_captcha['question']) ?></div>
+                            <button type="button" id="loginCaptchaRefresh" class="btn btn-sm btn-outline-secondary captcha-refresh" aria-label="Refresh captcha">↻</button>
+                        </div>
+                        <input type="hidden" name="captcha_id" id="loginCaptchaId" value="<?= htmlspecialchars($login_captcha['id']) ?>">
+                        <input type="text" name="captcha_answer" id="loginCaptchaAnswer" class="form-control mt-2" placeholder="Answer" required autocomplete="off">
+                        <div id="loginCaptchaError" class="form-text text-danger" style="display:none;"></div>
+                    </div>
+
+                    <div id="serverStatus" class="mb-3" style="display:none;"></div>
+
+                    <button id="loginSubmitBtn" type="submit" class="btn btn-primary w-100">Login</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade modal-theme light" id="forgotPasswordModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow-lg rounded-4 p-4">
+            <div class="modal-header border-0">
+                <h5 class="modal-title fw-bold">Forgot Password</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="mb-3">Enter your email and select your role to receive a password reset link:</p>
+                <form id="forgotPasswordForm" method="POST" action="ForgotPassword_BE.php">
+                    <input type="hidden" name="role" id="forgotRoleField" value="">
+                    <div class="mb-3">
+                        <label for="forgotEmail" class="form-label">Email</label>
+                        <input type="email" name="email" id="forgotEmail" class="form-control shadow-sm" placeholder="Enter your email" required autocomplete="off">
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Role</label>
+                        <div class="row g-3 text-center mb-3">
+                            <div class="col-4">
+                                <div class="role-card role-student d-flex flex-column justify-content-center align-items-center" data-role="student">
+                                    <img src="images/student.png" alt="Student" class="img-fluid mb-2" style="max-height:60px; max-width:60px">
+                                    <h6 class="fw-bold">Student</h6>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="role-card role-teacher d-flex flex-column justify-content-center align-items-center" data-role="teacher">
+                                    <img src="images/teacher.png" alt="Teacher" class="img-fluid mb-2" style="max-height:60px; max-width:60px">
+                                    <h6 class="fw-bold">Teacher</h6>
+                                </div>
+                            </div>
+                            <div class="col-4">
+                                <div class="role-card role-admin d-flex flex-column justify-content-center align-items-center" data-role="admin">
+                                    <img src="images/admin.png" alt="Admin" class="img-fluid mb-2" style="max-height:60px; max-width:60px">
+                                    <h6 class="fw-bold">Staff / Admin</h6>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">Prove you're human</label>
+                        <div class="d-flex gap-2 align-items-center">
+                            <div id="forgotCaptchaQuestion" class="captcha-question"><?= htmlspecialchars($forgot_captcha['question']) ?></div>
+                            <button type="button" id="forgotCaptchaRefresh" class="btn btn-sm btn-outline-secondary captcha-refresh" aria-label="Refresh captcha">↻</button>
+                        </div>
+                        <input type="hidden" name="captcha_id" id="forgotCaptchaId" value="<?= htmlspecialchars($forgot_captcha['id']) ?>">
+                        <input type="text" name="captcha_answer" id="forgotCaptchaAnswer" class="form-control mt-2" placeholder="Answer" required autocomplete="off">
+                        <div id="forgotCaptchaError" class="form-text text-danger" style="display:none;"></div>
+                    </div>
+                    <div id="forgotStatus" class="mb-3" style="display:none;"></div>
+                    <button type="submit" class="btn btn-primary w-100">Send Reset Link</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<style>
+/* Add a style for the password toggle button to match the form-control height */
+.input-group .btn {
+    height: auto;
+}
+</style>
+
+<script>
+// Inline script for password toggle
+document.addEventListener('DOMContentLoaded', function () {
+    const passwordInput = document.getElementById('loginPassword');
+    const toggleIcon = document.getElementById('togglePasswordIcon');
+
+    if (passwordInput && toggleIcon) {
+        // Now, the click listener is on the icon directly
+        toggleIcon.addEventListener('click', function () {
+            // Toggle the type attribute
+            const type = passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
+            passwordInput.setAttribute('type', type);
+
+            // Toggle the eye icon classes using classList.toggle()
+            toggleIcon.classList.toggle('bi-eye');
+            toggleIcon.classList.toggle('bi-eye-slash');
+        });
+    }
+});
+</script>
+
+<style>
+/* ... (existing CSS from the prompt) ... */
+/* Base modal theming */
+.modal-theme .modal-content {
+  background-color: #f1f8fc;
+  color: #212529;
+  border: 2px solid #192e3a;
+}
+
+.modal-theme.dark .modal-content {
+  background-color: #192e3a;
+  color: #f5f5f5;
+  border: 1px solid #325e7a;
+}
+
+/* Captcha question box inherits modal theme */
+.captcha-question {
+  padding: .375rem .75rem;
+  border: 1px solid #e9ecef;
+  border-radius: .375rem;
+  min-width: 120px;
+  text-align: center;
+  background: transparent;
+  color: inherit;
+  line-height: 1.4;
+}
+.modal-theme.dark .captcha-question {
+  border-color: #555;
+}
+
+/* Role-card colors (light) */
+.modal-theme .role-card.role-student {
+  background-color: rgba(0, 128, 0, 0.15);
+  border: 2px solid rgba(0, 128, 0, 0.4);
+}
+.modal-theme .role-card.role-teacher {
+  background-color: rgba(255, 193, 7, 0.15);
+  border: 2px solid rgba(255, 193, 7, 0.5);
+}
+.modal-theme .role-card.role-admin {
+  background-color: rgba(220, 53, 69, 0.15);
+  border: 2px solid rgba(220, 53, 69, 0.5);
+}
+
+/* Role-card colors (dark) */
+.modal-theme.dark .role-card.role-student {
+  background-color: rgba(0, 128, 0, 0.25);
+  border-color: rgba(0, 128, 0, 0.5);
+}
+.modal-theme.dark .role-card.role-teacher {
+  background-color: rgba(255, 193, 7, 0.25);
+  border-color: rgba(255, 193, 7, 0.6);
+}
+.modal-theme.dark .role-card.role-admin {
+  background-color: rgba(220, 53, 69, 0.25);
+  border-color: rgba(220, 53, 69, 0.6);
+}
+
+/* Buttons inside modal */
+.modal-theme .modal-content .btn.btn-primary {
+  background-color: #0d6efd;
+  border-color: #0d6efd;
+  color: #fff;
+}
+.modal-theme.dark .modal-content .btn.btn-primary {
+  background-color: #375a7f;
+  border-color: #375a7f;
+  color: #fff;
+}
+
+/* Transitions */
+.modal-theme .role-card,
+.modal-theme .modal-content,
+.modal-theme .modal-content .btn {
+  transition: background-color .25s ease, border-color .25s ease, color .25s ease, box-shadow .25s ease, transform .12s ease;
+}
+
+/* Hover scale */
+.role-card:hover { transform: scale(1.05); }
+
+/* NEW: Active/Selected State for Role Cards */
+.role-card.selected-role {
+  box-shadow: 0 0 0 4px rgba(13, 110, 253, 0.5); /* Blue glow */
+  transform: scale(1.05);
+}
+
+</style>
+
+<script>
+/* All JS wrapped, guarded, and non-destructive.
+   - Runs after DOMContentLoaded to avoid race conditions.
+   - Attaches handlers safely (checks element existence).
+*/
+
+(function () {
+    // helper for POST JSON
+    async function postJson(url, data) {
+        const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(data),
+            credentials: 'same-origin'
+        });
+        return res.json();
+    }
+
+    // fetch captcha (GET index.php?action=captcha&target=...)
+    async function fetchCaptcha(target) {
+        try {
+            const resp = await fetch('index.php?action=captcha&target=' + encodeURIComponent(target), { credentials: 'same-origin' });
+            if (!resp.ok) throw new Error('Network error');
+            const j = await resp.json();
+            return j;
+        } catch (err) {
+            console.error('fetchCaptcha error', err);
+            return null;
+        }
+    }
+
+    // refresh captcha UI
+    async function refreshCaptchaUI(target) {
+        const j = await fetchCaptcha(target);
+        if (!j) return;
+        if (target === 'login') {
+            const q = document.getElementById('loginCaptchaQuestion');
+            const id = document.getElementById('loginCaptchaId');
+            const ans = document.getElementById('loginCaptchaAnswer');
+            const err = document.getElementById('loginCaptchaError');
+            if (q) q.textContent = j.question;
+            if (id) id.value = j.id;
+            if (ans) ans.value = '';
+            if (err) err.style.display = 'none';
+        } else {
+            const q = document.getElementById('forgotCaptchaQuestion');
+            const id = document.getElementById('forgotCaptchaId');
+            const ans = document.getElementById('forgotCaptchaAnswer');
+            const err = document.getElementById('forgotCaptchaError');
+            if (q) q.textContent = j.question;
+            if (id) id.value = j.id;
+            if (ans) ans.value = '';
+            if (err) err.style.display = 'none';
+        }
+    }
+
+    // verify captcha via AJAX (index.php?action=verify)
+    async function verifyCaptcha(id, answer) {
+        try {
+            const j = await postJson('index.php?action=verify', { captcha_id: id, captcha_answer: answer });
+            return j;
+        } catch (err) {
+            console.error('verifyCaptcha error', err);
+            return { success: false, message: 'Network error' };
+        }
+    }
+
+    // DOM ready wiring
+    document.addEventListener('DOMContentLoaded', function () {
+        // Safe toggleBtn wiring (non-throwing)
+        try {
+            const toggleBtn = document.querySelector('.toggle-btn');
+            const modals = document.querySelectorAll('.modal-theme');
+            if (toggleBtn) {
+                toggleBtn.addEventListener('click', () => {
+                    modals.forEach(modal => modal.classList.toggle('dark'));
+                });
+            }
+        } catch (err) {
+            console.warn('toggle wiring failed silently', err);
+        }
+
+        // wire captcha refresh buttons
+        const loginRefresh = document.getElementById('loginCaptchaRefresh');
+        const forgotRefresh = document.getElementById('forgotCaptchaRefresh');
+        if (loginRefresh) loginRefresh.addEventListener('click', () => refreshCaptchaUI('login'));
+        if (forgotRefresh) forgotRefresh.addEventListener('click', () => refreshCaptchaUI('forgot'));
+
+        // role-card behavior (keeps your UI semantics)
+        document.querySelectorAll('.role-card').forEach(card => {
+            card.addEventListener('click', function () {
+                const role = card.getAttribute('data-role');
+                if (!role) return;
+
+                // If clicked inside the initial role selection modal, open login modal (existing behavior)
+                const loginRoleModal = document.getElementById('loginRoleModal');
+                if (loginRoleModal && loginRoleModal.contains(card)) {
+                    const s = document.getElementById('selectedRoleLabel');
+                    if (s) s.textContent = role.charAt(0).toUpperCase() + role.slice(1);
+                    const rf = document.getElementById('roleField');
+                    if (rf) rf.value = role;
+                    const roleModalEl = document.getElementById('loginRoleModal');
+                    const roleModal = bootstrap.Modal.getInstance(roleModalEl) || new bootstrap.Modal(roleModalEl);
+                    try { roleModal.hide(); } catch (e) { /* ignore */ }
+                    const loginModal = new bootstrap.Modal(document.getElementById('loginModal'));
+                    try { loginModal.show(); } catch (e) { /* ignore */ }
+                }
+
+                // If clicked inside the forgot modal (role selection is also present there), select role
+                const forgotModal = document.getElementById('forgotPasswordModal');
+                if (forgotModal && forgotModal.contains(card)) {
+                    const forgotRF = document.getElementById('forgotRoleField');
+                    if (forgotRF) forgotRF.value = role;
+                    // highlight visual selection
+                    const parent = card.closest('.row');
+                    if (parent) parent.querySelectorAll('.role-card').forEach(x => x.classList.remove('selected-role'));
+                    card.classList.add('selected-role');
+                }
+            });
+        });
+
+        // LOGIN: submit handler (validate captcha first)
+        const loginForm = document.getElementById('roleLoginForm');
+        if (loginForm) {
+            let isSubmitting = false;
+            const onLoginSubmit = async function (e) {
+                e.preventDefault();
+
+                if (isSubmitting) {
+                    return;
+                }
+
+                const hp = document.getElementById('hp_name');
+                if (hp && hp.value.trim() !== '') {
+                    const err = document.getElementById('loginCaptchaError');
+                    if (err) { err.textContent = 'Invalid submission.'; err.style.display = 'block'; }
+                    return;
+                }
+
+                const idEl = document.getElementById('loginCaptchaId');
+                const ansEl = document.getElementById('loginCaptchaAnswer');
+                const errEl = document.getElementById('loginCaptchaError');
+                const submitBtn = document.getElementById('loginSubmitBtn');
+
+                if (!idEl || !ansEl || !errEl || !submitBtn) {
+                    loginForm.submit();
+                    return;
+                }
+
+                isSubmitting = true;
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Verifying...';
+
+                const resp = await verifyCaptcha(idEl.value, ansEl.value);
+
+                if (resp && resp.success) {
+                    isSubmitting = false;
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Login';
+                    loginForm.submit();
+                } else {
+                    if (errEl) {
+                        errEl.textContent = resp?.message || 'Captcha failed. Please try again.';
+                        errEl.style.display = 'block';
+                    }
+                    isSubmitting = false;
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Login';
+                    setTimeout(() => refreshCaptchaUI('login'), 700);
+                }
+            };
+            loginForm.addEventListener('submit', onLoginSubmit);
+        }
+
+        // FORGOT: submit handler (validate captcha first)
+        const forgotForm = document.getElementById('forgotPasswordForm');
+        if (forgotForm) {
+            let isSubmitting = false;
+            const onForgotSubmit = async function (e) {
+                e.preventDefault();
+
+                if (isSubmitting) {
+                    return;
+                }
+
+                const idEl = document.getElementById('forgotCaptchaId');
+                const ansEl = document.getElementById('forgotCaptchaAnswer');
+                const errEl = document.getElementById('forgotCaptchaError');
+                const submitBtn = forgotForm.querySelector('button[type="submit"]');
+
+                if (!idEl || !ansEl || !errEl || !submitBtn) {
+                    forgotForm.submit();
+                    return;
+                }
+
+                isSubmitting = true;
+                submitBtn.disabled = true;
+                submitBtn.textContent = 'Verifying...';
+
+                const resp = await verifyCaptcha(idEl.value, ansEl.value);
+
+                if (resp && resp.success) {
+                    isSubmitting = false;
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Send Reset Link';
+                    forgotForm.submit();
+                } else {
+                    if (errEl) {
+                        errEl.textContent = resp?.message || 'Captcha failed. Please try again.';
+                        errEl.style.display = 'block';
+                    }
+                    isSubmitting = false;
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = 'Send Reset Link';
+                    setTimeout(() => refreshCaptchaUI('forgot'), 700);
+                }
+            };
+            forgotForm.addEventListener('submit', onForgotSubmit);
+        }
+
+        // Final: refresh captchas once DOM is ready so session-state is fresh
+        refreshCaptchaUI('login');
+        refreshCaptchaUI('forgot');
+    }); // DOMContentLoaded
+})();
+</script>
+
+<?php include('shared/_footer.php'); ?>

@@ -1,0 +1,44 @@
+[
+    {
+        "timestamp": "2025-09-29 03:34:56",
+        "module": "FileUpload\/fileupload1.php",
+        "issues": [
+            "ui",
+            "logic",
+            "not_working"
+        ],
+        "message": "TEST2 aaaaaaaaaaaaaaaaaaaaaaaa",
+        "reporter_ip": "::1",
+        "user_agent": "Mozilla\/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit\/537.36 (KHTML, like Gecko) Chrome\/140.0.0.0 Safari\/537.36 Edg\/140.0.0.0",
+        "reported_via": "teacher_debug_reporter",
+        "severity": "high",
+        "submission_time": 1759109696,
+        "teacher_report": true,
+        "id": "report_68d9e24085b733.20038540",
+        "status": "new",
+        "opened": false,
+        "admin_reply": null,
+        "resolved_at": null,
+        "file_path": "C:\\xampp\\htdocs\\teacher_panel\/..\/Report\/2025-09-29_03-34-56_report_68d9e24085b733.20038540.json"
+    },
+    {
+        "timestamp": "2025-09-27 22:18:47",
+        "module": "CommandExecution\/CommandExec-1.php",
+        "issues": [
+            "ui"
+        ],
+        "message": "ONE SMALL STEP FOR SECURELEARN ONE BIG LEAP TO CAPSTONE",
+        "reporter_ip": "::1",
+        "user_agent": "Mozilla\/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit\/537.36 (KHTML, like Gecko) Chrome\/140.0.0.0 Safari\/537.36 Edg\/140.0.0.0",
+        "reported_via": "teacher_debug_reporter",
+        "severity": "low",
+        "submission_time": 1759004327,
+        "teacher_report": true,
+        "id": "report_68d846a7ea44c9.72749385",
+        "status": "new",
+        "opened": false,
+        "admin_reply": null,
+        "resolved_at": null,
+        "file_path": "C:\\xampp\\htdocs\\teacher_panel\/..\/Report\/2025-09-27_22-18-47_report_68d846a7ea44c9.72749385.json"
+    }
+]
